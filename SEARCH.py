@@ -1,6 +1,5 @@
 import tkinter as tk
 from collections import deque
-import time
 
 # GRID CONFIGURATION
 ROWS = 5
@@ -49,40 +48,38 @@ def bfs():
                 queue.append(Node(nx, ny, current))
     return None, explored_nodes
 
-# Non-recursive DFS
+# DFS with backtracking (shortest path)
+all_paths = []
+
+def dfs_backtrack(node, path, visited):
+    if (node.x, node.y) == goal:
+        all_paths.append(path.copy())
+        return
+    for dx, dy in [(0,1),(0,-1),(1,0),(-1,0)]:
+        nx, ny = node.x + dx, node.y + dy
+        if 0 <= nx < ROWS and 0 <= ny < COLS and grid[nx][ny]==0 and (nx, ny) not in visited:
+            visited.add((nx, ny))
+            path.append((nx, ny))
+            dfs_backtrack(Node(nx, ny, node), path, visited)
+            path.pop()
+            visited.remove((nx, ny))
+
 def dfs():
-    stack = []
-    visited = set()
-    root_node = Node(start[0], start[1])
-    stack.append(root_node)
-    visited.add(start)
-    explored_nodes = []
-
-    parent_map = {(root_node.x, root_node.y): None}
-
-    while stack:
-        current = stack.pop()
-        explored_nodes.append((current.x, current.y))
-
-        if (current.x, current.y) == goal:
-            # backtrack path
-            path = []
-            node = current
-            while node:
-                path.append((node.x, node.y))
-                node = parent_map.get((node.x, node.y))
-            return path[::-1], explored_nodes
-
-        # add neighbors
-        for dx, dy in [(0,1),(0,-1),(1,0),(-1,0)]:
-            nx, ny = current.x + dx, current.y + dy
-            if 0 <= nx < ROWS and 0 <= ny < COLS and grid[nx][ny]==0 and (nx, ny) not in visited:
-                visited.add((nx, ny))
-                neighbor = Node(nx, ny)
-                stack.append(neighbor)
-                parent_map[(nx, ny)] = current
-
-    return [], explored_nodes
+    global all_paths
+    all_paths = []
+    visited = set([start])
+    dfs_backtrack(Node(start[0], start[1]), [start], visited)
+    if all_paths:
+        # choose shortest path
+        shortest_path = min(all_paths, key=lambda p: len(p))
+        # explored nodes are all unique cells
+        explored_nodes = []
+        for path in all_paths:
+            for cell in path:
+                if cell not in explored_nodes:
+                    explored_nodes.append(cell)
+        return shortest_path, explored_nodes
+    return [], []
 
 # PATH BACKTRACKING for BFS
 def get_path(node):
@@ -94,14 +91,10 @@ def get_path(node):
 
 # TKINTER UI
 root = tk.Tk()
-root.title("Robot Path Finding")
+root.title("State Space Tree - Robot Path Finding")
 
 canvas = tk.Canvas(root, width=COLS*CELL_SIZE, height=ROWS*CELL_SIZE)
 canvas.pack()
-
-# Label to show algorithm runtime
-time_label = tk.Label(root, text="", font=("Arial", 12))
-time_label.pack(pady=5)
 
 # DRAW GRID
 def draw_grid():
@@ -119,26 +112,21 @@ def draw_grid():
 def visualize(algorithm):
     draw_grid()
 
-    # Measure algorithm runtime
-    start_time = time.time()
+    # SWITCH CASE using dictionary
+    algos = {"BFS": bfs, "DFS": dfs}
+    if algorithm not in algos:
+        print("Unknown algorithm!")
+        return
 
     if algorithm == "BFS":
         goal_node, explored = bfs()
         path = get_path(goal_node) if goal_node else []
-    elif algorithm == "DFS":
+    else:  # DFS
         path, explored = dfs()
-    else:
-        return
 
-    end_time = time.time()
-    elapsed_time = end_time - start_time
-
-    # Update runtime label
-    time_label.config(text=f"{algorithm} time taken: {elapsed_time:.6f} seconds")
-
-    # Show explored nodes
+    # Show explored states
     for x, y in explored:
-        if (x, y) != start and (x, y) != goal:
+        if (x,y) != start and (x,y) != goal:
             canvas.create_rectangle(
                 y*CELL_SIZE, x*CELL_SIZE,
                 (y+1)*CELL_SIZE, (x+1)*CELL_SIZE,
@@ -147,7 +135,7 @@ def visualize(algorithm):
         root.update()
         root.after(50)
 
-    # Show path
+    # Show final path
     for x, y in path:
         canvas.create_rectangle(
             y*CELL_SIZE, x*CELL_SIZE,
@@ -158,8 +146,16 @@ def visualize(algorithm):
     # Start & Goal
     sx, sy = start
     gx, gy = goal
-    canvas.create_rectangle(sy*CELL_SIZE, sx*CELL_SIZE, (sy+1)*CELL_SIZE, (sx+1)*CELL_SIZE, fill="green")
-    canvas.create_rectangle(gy*CELL_SIZE, gx*CELL_SIZE, (gy+1)*CELL_SIZE, (gx+1)*CELL_SIZE, fill="red")
+    canvas.create_rectangle(
+        sy*CELL_SIZE, sx*CELL_SIZE,
+        (sy+1)*CELL_SIZE, (sx+1)*CELL_SIZE,
+        fill="green"
+    )
+    canvas.create_rectangle(
+        gy*CELL_SIZE, gx*CELL_SIZE,
+        (gy+1)*CELL_SIZE, (gx+1)*CELL_SIZE,
+        fill="red"
+    )
 
 # BUTTONS
 btn_bfs = tk.Button(root, text="Run BFS", command=lambda: visualize("BFS"))
